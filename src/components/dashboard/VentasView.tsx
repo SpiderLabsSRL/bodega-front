@@ -17,9 +17,10 @@ import { es } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 import { getVentas, getTotalesVentas, getUsuariosVentas, getVentasHoyAsistente, getBodegas, Venta, VentasFiltros, TotalesVentas, BackendUsuario, BackendBodega } from "@/api/VentasApi";
 import { getUserRole, getCurrentUser, getUserBodega } from "@/api/AuthApi";
-import { generateVentaPDF } from "./VentasPDF";
-import { VentasTablaPDF } from "./VentasTablaPDF";
-import { pdf } from "@react-pdf/renderer";
+// Librerías de PDF cargadas solo al generar un PDF (antes ~2 MB en la vista)
+const generateVentaPDF = async (
+  ...args: Parameters<typeof import("./VentasPDF").generateVentaPDF>
+) => (await import("./VentasPDF")).generateVentaPDF(...args);
 
 interface UsuarioOption {
   value: string;
@@ -284,6 +285,11 @@ export function VentasView() {
       
       nombreArchivo += ".pdf";
       
+      const [{ pdf }, { VentasTablaPDF }] = await Promise.all([
+        import("@react-pdf/renderer"),
+        import("./VentasTablaPDF"),
+      ]);
+
       // Crear el documento PDF
       const pdfDocument = (
         <VentasTablaPDF

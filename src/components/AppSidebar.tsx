@@ -146,9 +146,8 @@ export function AppSidebar({ currentView, onViewChange }: AppSidebarProps) {
     if (isMobile) {
       setOpenMobile(false);
     }
-    // Cambiar la vista y navegar
+    // Cambiar la vista (onViewChange ya navega; navegar dos veces duplicaba el historial)
     onViewChange(view);
-    navigate(`/dashboard/${view}`);
   };
 
   useEffect(() => {

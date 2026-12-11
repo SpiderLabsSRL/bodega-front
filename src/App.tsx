@@ -4,25 +4,35 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
-import Login from "./pages/Login";
-import Dashboard from "./pages/Dashboard";
-import NotFound from "./pages/NotFound";
+import { lazy, Suspense } from "react";
 
-// Importar todas las vistas del dashboard
-import { VenderView } from "@/components/dashboard/VenderView";
-import { ProductosView } from "@/components/dashboard/ProductosView";
-import { InventarioView } from "@/components/dashboard/InventarioView";
-import { VentasView } from "@/components/dashboard/VentasView";
-import { CotizacionView } from "@/components/dashboard/CotizacionView";
-import { PagosPendientesView } from "@/components/dashboard/PagosPendientesView";
-import { GestionUsuariosView } from "@/components/dashboard/GestionUsuariosView";
-import { BodegaView } from "@/components/dashboard/BodegaView";
-import { ClientesView } from "@/components/dashboard/ClientesView";
-import { CajaView } from "@/components/dashboard/CajaView";
-import { RegistraMovimientoView } from "@/components/dashboard/RegistraMovimientoView";
-import { TransferenciasView } from "@/components/dashboard/TransferenciasView";
+// Páginas con carga diferida
+const Login = lazy(() => import("./pages/Login"));
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const NotFound = lazy(() => import("./pages/NotFound"));
 
-const queryClient = new QueryClient();
+// Vistas del dashboard con carga diferida
+import {
+  VenderView,
+  ProductosView,
+  InventarioView,
+  VentasView,
+  CotizacionView,
+  PagosPendientesView,
+  GestionUsuariosView,
+  BodegaView,
+  ClientesView,
+  CajaView,
+  RegistraMovimientoView,
+  TransferenciasView,
+  ViewFallback,
+} from "@/components/dashboard/lazyViews";
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: { refetchOnWindowFocus: false, retry: 1 },
+  },
+});
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
@@ -30,6 +40,7 @@ const App = () => (
       <Toaster />
       <Sonner />
       <BrowserRouter>
+        <Suspense fallback={<ViewFallback />}>
         <Routes>
           {/* Redirigir a login por defecto */}
           <Route path="/" element={<Navigate to="/login" replace />} />
@@ -60,6 +71,7 @@ const App = () => (
           
           <Route path="*" element={<NotFound />} />
         </Routes>
+        </Suspense>
       </BrowserRouter>
     </TooltipProvider>
   </QueryClientProvider>

@@ -33,10 +33,14 @@ export const getFechaBolivia = () => {
 // Función para formatear fecha para mostrar
 export const formatDateForDisplay = (dateInput: string | Date) => {
   try {
-    const date = typeof dateInput === 'string' ? new Date(dateInput) : dateInput;
-    const day = date.getDate();
-    const month = date.getMonth() + 1;
-    const year = date.getFullYear();
+    // Las fechas del backend llegan con la hora de Bolivia en los campos UTC
+    // (igual que formatTimeForDisplay). Usar getDate() local mostraba el día
+    // anterior para movimientos entre 00:00 y 03:59.
+    const isString = typeof dateInput === 'string';
+    const date = isString ? new Date(dateInput) : dateInput;
+    const day = isString ? date.getUTCDate() : date.getDate();
+    const month = (isString ? date.getUTCMonth() : date.getMonth()) + 1;
+    const year = isString ? date.getUTCFullYear() : date.getFullYear();
     return `${day}/${month}/${year}`;
   } catch (error) {
     console.error("Error formatting date:", error);

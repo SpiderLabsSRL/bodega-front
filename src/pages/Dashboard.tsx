@@ -5,11 +5,15 @@ import { SidebarProvider } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/AppSidebar";
 import { DashboardHeader } from "@/components/DashboardHeader";
 import { isAuthenticated, getCurrentUser } from "@/api/AuthApi";
-import { BodegaView } from "@/components/dashboard/BodegaView";
-import { InventarioView } from "@/components/dashboard/InventarioView";
-import { TransferenciasView } from "@/components/dashboard/TransferenciasView";
-import { CajaView } from "@/components/dashboard/CajaView";
-import { VenderView } from "@/components/dashboard/VenderView"; // ✅ Importar VenderView
+import { Suspense } from "react";
+import {
+  BodegaView,
+  InventarioView,
+  TransferenciasView,
+  CajaView,
+  VenderView,
+  ViewFallback,
+} from "@/components/dashboard/lazyViews";
 
 export type DashboardView = "vender" | "notas" | "productos" | "inventario" | "ventas" | "cotizacion" | "pagos-pendientes" | "caja" | "registra-movimiento" | "transferencias" | "reportes" | "ecommerce" | "configuracion" | "alertas" | "usuarios" | "bodega" | "clientes";
 
@@ -215,7 +219,7 @@ const Dashboard = () => {
         <div className="flex-1 flex flex-col">
           <DashboardHeader />
           <main className="flex-1 p-6">
-            {renderView()}
+            <Suspense fallback={<ViewFallback />}>{renderView()}</Suspense>
           </main>
         </div>
       </div>

@@ -1,4 +1,5 @@
 import axios from "axios";
+import { attachAuth } from "./authInterceptor";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
@@ -71,6 +72,9 @@ const api = axios.create({
   // Timeout más generoso para producción
   timeout: 30000,
 });
+
+// Envía el token JWT en cada petición
+attachAuth(api);
 
 // ============================================
 // CACHE EN MEMORIA PARA PETICIONES

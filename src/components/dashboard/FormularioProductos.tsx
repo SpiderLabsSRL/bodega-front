@@ -1,5 +1,5 @@
 // src/components/dashboard/FormularioProductos.tsx
-import { useState, useEffect } from "react";
+import { useState, useEffect, lazy, Suspense } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -26,7 +26,8 @@ import { Badge } from "@/components/ui/badge";
 import { Plus, X, Search, Camera, Edit, Trash2, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useIsMobile } from "@/hooks/use-mobile";
-import BarcodeScanner from "./BarcodeScanner";
+// Escáner (html5-qrcode, ~340 KB) cargado solo al abrirlo
+const BarcodeScanner = lazy(() => import("./BarcodeScanner"));
 import {
   createUbicacion,
   updateUbicacion,
@@ -570,8 +571,9 @@ export function FormularioProductos({
     const handlePopState = (event: PopStateEvent) => {
       if (showScanner) {
         event.preventDefault();
+        // No volver a apilar historial: antes cada cierre dejaba entradas extra
+        // y el botón Atrás dejaba de funcionar
         setShowScanner(false);
-        window.history.pushState(null, '', window.location.pathname);
       }
     };
 
@@ -588,6 +590,8 @@ export function FormularioProductos({
 
   const handleBarcodeScanned = (barcode: string) => {
     setShowScanner(false);
+    // Quitar la entrada de historial que se agregó al abrir el escáner
+    if (window.history.state?.scanner) window.history.back();
     setFormData((prev) => ({ ...prev, codigoBarras: barcode }));
     toast({
       title: "Código escaneado",
@@ -1289,6 +1293,7 @@ export function FormularioProductos({
   return (
     <>
       {showScanner && (
+        <Suspense fallback={null}>
         <BarcodeScanner
           onScanSuccess={handleBarcodeScanned}
           onClose={() => {
@@ -1296,6 +1301,7 @@ export function FormularioProductos({
             window.history.back();
           }}
         />
+        </Suspense>
       )}
 
       <form onSubmit={handleSubmit} className="w-full space-y-3">

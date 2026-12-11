@@ -1,5 +1,5 @@
 // src/components/dashboard/VenderView.tsx
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, lazy, Suspense } from "react";
 import {
   Search,
   Plus,
@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/tooltip";
 import { useToast } from "@/hooks/use-toast";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { getAuthHeaders } from "@/api/authInterceptor";
 import {
   searchProducts,
   searchClientes,
@@ -45,10 +46,14 @@ import {
 } from "@/api/SalesApi";
 import { getUserId, getCurrentUser, getUserBodega } from "@/api/AuthApi";
 import { createCliente } from "@/api/clientesApi";
-import BarcodeScanner from "./BarcodeScanner";
+// Escáner (html5-qrcode, ~340 KB) cargado solo al abrirlo
+const BarcodeScanner = lazy(() => import("./BarcodeScanner"));
 import { Textarea } from "../ui/textarea";
 import { cn } from "@/lib/utils";
-import { generateVentaPDF } from "./VentasPDF";
+// Generador de PDF (jspdf + html2canvas) cargado solo al usarlo
+const generateVentaPDF = async (
+  ...args: Parameters<typeof import("./VentasPDF").generateVentaPDF>
+) => (await import("./VentasPDF")).generateVentaPDF(...args);
 
 interface SaleItem extends Product {
   cantidad: number;
@@ -243,7 +248,9 @@ export function VenderView() {
       if (!userBodegaId) return;
       
       try {
-        const response = await fetch(`${import.meta.env.VITE_API_URL || "http://localhost:5000/api"}/bodegas/${userBodegaId}`);
+        const response = await fetch(`${import.meta.env.VITE_API_URL || "http://localhost:5000/api"}/bodegas/${userBodegaId}`, {
+          headers: getAuthHeaders(),
+        });
         if (response.ok) {
           const data = await response.json();
           setBodegaInfo({
@@ -330,8 +337,9 @@ export function VenderView() {
     const handlePopState = (event: PopStateEvent) => {
       if (showScanner) {
         event.preventDefault();
+        // No volver a apilar historial: antes cada cierre dejaba entradas extra
+        // y el botón Atrás dejaba de funcionar
         setShowScanner(false);
-        window.history.pushState(null, '', window.location.pathname);
       }
     };
 
@@ -375,6 +383,8 @@ export function VenderView() {
 
   const handleBarcodeScanned = async (barcode: string) => {
     setShowScanner(false);
+    // Quitar la entrada de historial que se agregó al abrir el escáner
+    if (window.history.state?.scanner) window.history.back();
     
     try {
       setLoading(true);
@@ -1091,6 +1101,7 @@ export function VenderView() {
   return (
     <div className="space-y-6">
       {showScanner && (
+        <Suspense fallback={null}>
         <BarcodeScanner
           onScanSuccess={handleBarcodeScanned}
           onClose={() => {
@@ -1098,6 +1109,7 @@ export function VenderView() {
             window.history.back();
           }}
         />
+        </Suspense>
       )}
 
       <div className="bg-primary/10 border border-primary/20 rounded-lg p-4">

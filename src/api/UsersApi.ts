@@ -1,6 +1,7 @@
 // UsersApi.ts - Mejorado
 
 import axios from "axios";
+import { attachAuth } from "./authInterceptor";
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
 interface BackendUsuario {
@@ -44,6 +45,9 @@ const api = axios.create({
     "Content-Type": "application/json",
   },
 });
+
+// Envía el token JWT en cada petición
+attachAuth(api);
 
 // Interceptor para manejar errores de forma consistente
 api.interceptors.response.use(

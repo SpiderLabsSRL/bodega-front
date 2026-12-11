@@ -1,5 +1,6 @@
 // src/api/CajaApi.ts
 import axios from "axios";
+import { attachAuth } from "./authInterceptor";
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
 interface BackendTransaccionCaja {
@@ -84,6 +85,9 @@ const api = axios.create({
     "Content-Type": "application/json",
   },
 });
+
+// Envía el token JWT en cada petición
+attachAuth(api);
 
 interface GetTransaccionesCajaParams {
   idusuario?: number;

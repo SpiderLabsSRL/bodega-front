@@ -10,8 +10,11 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useToast } from "@/hooks/use-toast";
-import { CotizacionItemPDF, DatosClientePDF } from "./CotizacionPDF";
-import { downloadCotizacionAsPDF } from "./cotizacionPdfUtils";
+import type { CotizacionItemPDF, DatosClientePDF } from "./CotizacionPDF";
+// Generador de PDF cargado solo al descargar
+const downloadCotizacionAsPDF = async (
+  ...args: Parameters<typeof import("./cotizacionPdfUtils").downloadCotizacionAsPDF>
+) => (await import("./cotizacionPdfUtils")).downloadCotizacionAsPDF(...args);
 import { createCotizacion, getCotizacionById, deleteCotizacion, searchCotizaciones, CotizacionRequest } from "@/api/CotizacionApi";
 import { Product, searchProducts, searchClientes, type ClienteSearchResult } from "@/api/SalesApi";
 import { createCliente } from "@/api/clientesApi";

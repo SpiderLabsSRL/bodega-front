@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Search, CreditCard, FileText, Eye, Package, Plus, Minus, Check, Trash2, X } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -21,13 +21,6 @@ import {
 } from "@/api/PagosPendientesApi";
 import { getUserId, getUserRole, getCurrentUser, getUserBodega } from "@/api/AuthApi";
 
-// Obtener usuario actual desde AuthApi
-const USUARIO_ACTUAL = {
-  id: getUserId() || 1,
-  nombre: getCurrentUser()?.nombres || "Usuario Demo",
-  rol: getUserRole() || "Asistente"
-};
-
 const formatBs = (value: number) => {
   const v = Math.abs(value) < 0.005 ? 0 : value;
   return v.toFixed(2);
@@ -39,6 +32,13 @@ interface CajaEstado {
 }
 
 export function PagosPendientesView() {
+  // Usuario actual (se lee al montar la vista, no al cargar el módulo:
+  // así no quedan datos del usuario anterior tras cambiar de sesión)
+  const USUARIO_ACTUAL = {
+    id: getUserId() || 1,
+    nombre: getCurrentUser()?.nombres || "Usuario Demo",
+    rol: getUserRole() || "Asistente"
+  };
   const [searchQuery, setSearchQuery] = useState("");
   const [pagosPendientes, setPagosPendientes] = useState<PagoPendiente[]>([]);
   const [loading, setLoading] = useState(true);
@@ -110,6 +110,7 @@ export function PagosPendientesView() {
   }, [pagosPendientes, isAdmin]);
 
   // Manejar el botón "atrás" del navegador
+  const dialogHistoryRef = useRef(false);
   useEffect(() => {
     const handlePopState = (event: PopStateEvent) => {
       if (showDetalleDialog || showEntregaDialog || showConfirmEntrega) {
@@ -124,12 +125,25 @@ export function PagosPendientesView() {
         } else if (showDetalleDialog) {
           setShowDetalleDialog(false);
         }
-        
-        window.history.pushState(null, "", window.location.href);
+
+        // Si queda otro diálogo abierto debajo, mantener una entrada para él
+        const quedanAbiertos =
+          (showConfirmEntrega && (showEntregaDialog || showDetalleDialog)) ||
+          (!showConfirmEntrega && showEntregaDialog && showDetalleDialog);
+        if (quedanAbiertos) {
+          window.history.pushState({ pagosDialog: true }, "", window.location.href);
+        }
       }
     };
 
-    window.history.pushState(null, "", window.location.href);
+    // Solo agregar entrada al historial al abrir un diálogo (antes se agregaba
+    // siempre, y el botón Atrás quedaba "atrapado" en esta vista)
+    const algunoAbierto = showDetalleDialog || showEntregaDialog || showConfirmEntrega;
+    if (algunoAbierto && !dialogHistoryRef.current) {
+      window.history.pushState({ pagosDialog: true }, "", window.location.href);
+    }
+    dialogHistoryRef.current = algunoAbierto;
+
     window.addEventListener('popstate', handlePopState);
 
     return () => {

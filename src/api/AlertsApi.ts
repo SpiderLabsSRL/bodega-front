@@ -1,4 +1,5 @@
 import axios from "axios";
+import { attachAuth } from "./authInterceptor";
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
 interface BackendAlert {
@@ -32,6 +33,9 @@ const api = axios.create({
     "Content-Type": "application/json",
   },
 });
+
+// Envía el token JWT en cada petición
+attachAuth(api);
 
 const getDefaultImage = (productName: string): string => {
   return "https://static.vecteezy.com/system/resources/previews/011/781/801/non_2x/medicine-3d-render-icon-illustration-png.png";
