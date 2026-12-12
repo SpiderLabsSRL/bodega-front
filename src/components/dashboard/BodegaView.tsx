@@ -1254,6 +1254,14 @@ export function BodegaView({ searchProductId, searchProductName, searchBodegaId 
   const isAssistant = userRole === "Asistente";
 
   const isInitialLoad = useRef(true);
+  const prevSearchTermRef = useRef("");
+  const ubicacionesBodegaRef = useRef<number | null | undefined>(undefined);
+
+  // Bodegas activas con la sucursal Principal primero
+  const ordenarActivas = (lista: any[]) =>
+    lista
+      .filter((b) => b.estado === 0)
+      .sort((a, b) => Number(b.tipo === "Principal") - Number(a.tipo === "Principal"));
 
   // ============================================
   // FUNCIONES DE REFRESCO
@@ -1414,6 +1422,7 @@ export function BodegaView({ searchProductId, searchProductName, searchBodegaId 
 
   const handleBodegaChange = (idbodega: number) => {
     setSelectedBodega(idbodega);
+    prevSearchTermRef.current = "";
     setSearchTerm("");
     setFilterBajoStock(false);
     
@@ -1421,7 +1430,6 @@ export function BodegaView({ searchProductId, searchProductName, searchBodegaId 
     
     if (bodegaSeleccionada && bodegaSeleccionada.estado === 0) {
       loadProductosByBodega(idbodega);
-      refreshUbicacionesYCategorias();
     } else {
       if (bodegaSeleccionada && bodegaSeleccionada.estado !== 0) {
         toast({
@@ -1691,20 +1699,11 @@ export function BodegaView({ searchProductId, searchProductName, searchBodegaId 
     const loadInitialData = async () => {
       setLoading(true);
       try {
-        const bodegaId = selectedBodega || 1;
-        const [ubicacionesData, categoriasData, bodegasData] = await Promise.all([
-          getUbicacionesPorBodega(bodegaId),
+        const [categoriasData, bodegasData] = await Promise.all([
           getCategorias(),
           getTodasBodegas(),
         ]);
 
-        const ubicacionesFiltradas = ubicacionesData.filter(u => u.idbodega === bodegaId || u.idbodega === null);
-        setUbicaciones(ubicacionesFiltradas.map((item) => item.nombre));
-        setUbicacionesConBodega(ubicacionesFiltradas.map((item) => ({
-          idubicacion: item.idubicacion,
-          nombre: item.nombre,
-          idbodega: item.idbodega
-        })));
         setCategorias(categoriasData);
         setBodegas(bodegasData);
         setSucursales(
@@ -1719,7 +1718,28 @@ export function BodegaView({ searchProductId, searchProductName, searchBodegaId 
           }))
         );
 
-        const bodegasActivas = bodegasData.filter(b => b.estado === 0);
+        const bodegasActivas = ordenarActivas(bodegasData);
+
+        // Productos y ubicaciones de la bodega elegida, en paralelo
+        const cargarBodega = async (id: number) => {
+          const [productosData, ubicacionesData] = await Promise.all([
+            getProductosByBodega(id),
+            getUbicacionesPorBodega(id).catch(() => null),
+          ]);
+          if (ubicacionesData) {
+            const ubicacionesFiltradas = ubicacionesData.filter(u => u.idbodega === id || u.idbodega === null);
+            setUbicaciones(ubicacionesFiltradas.map((item) => item.nombre));
+            setUbicacionesConBodega(ubicacionesFiltradas.map((item) => ({
+              idubicacion: item.idubicacion,
+              nombre: item.nombre,
+              idbodega: item.idbodega
+            })));
+          }
+          ubicacionesBodegaRef.current = id;
+          setSelectedBodega(id);
+          setProductos(productosData);
+          setShowAllProducts(false);
+        };
 
         if (searchProductId && searchProductName) {
           let bodegaIdEncontrada: number | null = null;
@@ -1738,17 +1758,11 @@ export function BodegaView({ searchProductId, searchProductName, searchBodegaId 
           if (bodegaIdEncontrada) {
             const bodegaExiste = bodegasActivas.some(b => b.idbodega === bodegaIdEncontrada);
             if (bodegaExiste) {
-              setSelectedBodega(bodegaIdEncontrada);
-              const productosData = await getProductosByBodega(bodegaIdEncontrada);
-              setProductos(productosData);
-              setShowAllProducts(false);
+              await cargarBodega(bodegaIdEncontrada);
             } else {
               if (bodegasActivas.length > 0) {
                 const firstBodega = bodegasActivas[0];
-                setSelectedBodega(firstBodega.idbodega);
-                const productosData = await getProductosByBodega(firstBodega.idbodega);
-                setProductos(productosData);
-                setShowAllProducts(false);
+                await cargarBodega(firstBodega.idbodega);
               } else {
                 const allProducts = await getAllProductosBodega();
                 setProductos(allProducts);
@@ -1758,10 +1772,7 @@ export function BodegaView({ searchProductId, searchProductName, searchBodegaId 
           } else {
             if (bodegasActivas.length > 0) {
               const firstBodega = bodegasActivas[0];
-              setSelectedBodega(firstBodega.idbodega);
-              const productosData = await getProductosByBodega(firstBodega.idbodega);
-              setProductos(productosData);
-              setShowAllProducts(false);
+              await cargarBodega(firstBodega.idbodega);
             } else {
               const allProducts = await getAllProductosBodega();
               setProductos(allProducts);
@@ -1771,20 +1782,13 @@ export function BodegaView({ searchProductId, searchProductName, searchBodegaId 
           
           setSearchTerm(searchProductName);
           
-          setTimeout(() => {
-            performSearch(searchProductName);
-          }, 300);
-          
           sessionStorage.removeItem('searchProductId');
           sessionStorage.removeItem('searchProductName');
           sessionStorage.removeItem('searchBodegaId');
         } else {
           if (bodegasActivas.length > 0) {
             const firstBodega = bodegasActivas[0];
-            setSelectedBodega(firstBodega.idbodega);
-            const productosData = await getProductosByBodega(firstBodega.idbodega);
-            setProductos(productosData);
-            setShowAllProducts(false);
+            await cargarBodega(firstBodega.idbodega);
           } else {
             const allProducts = await getAllProductosBodega();
             setProductos(allProducts);
@@ -1792,7 +1796,6 @@ export function BodegaView({ searchProductId, searchProductName, searchBodegaId 
           }
         }
         
-        isInitialLoad.current = false;
       } catch (error) {
         console.error("Error cargando datos iniciales:", error);
         toast({
@@ -1801,6 +1804,19 @@ export function BodegaView({ searchProductId, searchProductName, searchBodegaId 
           variant: "destructive",
         });
       } finally {
+        if (ubicacionesBodegaRef.current === undefined) {
+          ubicacionesBodegaRef.current = null;
+          getUbicacionesPorBodega(1).then((ubicacionesData) => {
+            const ubicacionesFiltradas = ubicacionesData.filter(u => u.idbodega === 1 || u.idbodega === null);
+            setUbicaciones(ubicacionesFiltradas.map((item) => item.nombre));
+            setUbicacionesConBodega(ubicacionesFiltradas.map((item) => ({
+              idubicacion: item.idubicacion,
+              nombre: item.nombre,
+              idbodega: item.idbodega
+            })));
+          }).catch(() => {});
+        }
+        isInitialLoad.current = false;
         setLoading(false);
       }
     };
@@ -1809,6 +1825,9 @@ export function BodegaView({ searchProductId, searchProductName, searchBodegaId 
   }, [toast, searchProductId, searchProductName, searchBodegaId]);
 
   useEffect(() => {
+    // Evita repetir la carga que ya hizo la carga inicial para esta bodega
+    if (isInitialLoad.current || ubicacionesBodegaRef.current === selectedBodega) return;
+    ubicacionesBodegaRef.current = selectedBodega;
     refreshUbicacionesYCategorias();
   }, [refreshUbicacionesYCategorias, selectedBodega]);
 
@@ -1836,10 +1855,15 @@ export function BodegaView({ searchProductId, searchProductName, searchBodegaId 
   }, [selectedSucursalId]);
 
   useEffect(() => {
+    const prevTerm = prevSearchTermRef.current.trim();
+    prevSearchTermRef.current = searchTerm;
+    const term = searchTerm.trim();
+    if (term.length === 0 && prevTerm.length === 0) return;
+
     const timer = setTimeout(() => {
-      if (searchTerm.trim().length >= 2) {
+      if (term.length >= 2) {
         performSearch(searchTerm);
-      } else if (searchTerm.trim().length === 0 && selectedBodega && !isInitialLoad.current) {
+      } else if (term.length === 0 && selectedBodega && !isInitialLoad.current) {
         const bodegaActiva = bodegas.find(b => b.idbodega === selectedBodega && b.estado === 0);
         if (bodegaActiva) {
           loadProductosByBodega(selectedBodega);
@@ -1885,7 +1909,7 @@ export function BodegaView({ searchProductId, searchProductName, searchBodegaId 
     );
   }
 
-  const bodegasActivasParaSelect = bodegas.filter(b => b.estado === 0);
+  const bodegasActivasParaSelect = useMemo(() => ordenarActivas(bodegas), [bodegas]);
 
   return (
     <div className="space-y-4 md:space-y-6 p-2 md:p-0">
