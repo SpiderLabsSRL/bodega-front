@@ -1909,7 +1909,7 @@ export function BodegaView({ searchProductId, searchProductName, searchBodegaId 
     );
   }
 
-  const bodegasActivasParaSelect = useMemo(() => ordenarActivas(bodegas), [bodegas]);
+  const bodegasActivasParaSelect = ordenarActivas(bodegas);
 
   return (
     <div className="space-y-4 md:space-y-6 p-2 md:p-0">
