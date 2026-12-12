@@ -297,9 +297,14 @@ export const deleteCategoria = async (id: number): Promise<void> => {
 // FUNCIONES PARA PRODUCTOS EN BODEGA
 // ============================================
 
-export const getProductosByBodega = async (idbodega: number): Promise<ProductoBodega[]> => {
+export const getProductosByBodega = async (
+  idbodega: number,
+  opts: { sinImagen?: boolean } = {}
+): Promise<ProductoBodega[]> => {
   try {
-    const response = await api.get<BackendProductoBodega[]>(`/bodegas/${idbodega}/productos`);
+    const response = await api.get<BackendProductoBodega[]>(`/bodegas/${idbodega}/productos`, {
+      params: opts.sinImagen ? { sinImagen: 1 } : undefined,
+    });
     return response.data.map(mapBackendProductoBodega);
   } catch (error) {
     console.error("Error fetching productos por bodega:", error);

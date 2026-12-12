@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Plus,
   Search,
@@ -1256,6 +1257,16 @@ export function BodegaView({ searchProductId, searchProductName, searchBodegaId 
   const isInitialLoad = useRef(true);
   const prevSearchTermRef = useRef("");
   const ubicacionesBodegaRef = useRef<number | null | undefined>(undefined);
+  // Caché en memoria: productos por bodega e imágenes por producto (la imagen no cambia entre bodegas)
+  const productosCacheRef = useRef<Map<number, ProductoBodega[]>>(new Map());
+  const imagenesCacheRef = useRef<Map<number, string | undefined>>(new Map());
+  // Evita que una respuesta vieja (cambio rápido de bodega) pise a la más reciente
+  const productosReqRef = useRef(0);
+
+  const guardarEnCache = (idbodega: number, lista: ProductoBodega[]) => {
+    lista.forEach((p) => imagenesCacheRef.current.set(p.id, p.imagen));
+    productosCacheRef.current.set(idbodega, lista);
+  };
 
   // Bodegas activas con la sucursal Principal primero
   const ordenarActivas = (lista: any[]) =>
@@ -1287,13 +1298,34 @@ export function BodegaView({ searchProductId, searchProductName, searchBodegaId 
     }
   }, [selectedBodega]);
 
-  const loadProductosByBodega = useCallback(async (idbodega: number) => {
+  const loadProductosByBodega = useCallback(async (idbodega: number, opts: { rapido?: boolean } = {}) => {
+    const reqId = ++productosReqRef.current;
+    if (opts.rapido) {
+      // Mostrar al instante lo que ya teníamos de esta bodega; si no hay, limpiar para ver el esqueleto
+      const enCache = productosCacheRef.current.get(idbodega);
+      setProductos(enCache || []);
+      setShowAllProducts(false);
+    }
     setLoadingAll(true);
     try {
-      const productosData = await getProductosByBodega(idbodega);
+      let productosData: ProductoBodega[];
+      const imagenes = imagenesCacheRef.current;
+      if (opts.rapido && imagenes.size > 0) {
+        // Sin imágenes (mucho más liviano) y se completan desde la caché
+        const ligeros = await getProductosByBodega(idbodega, { sinImagen: true });
+        const faltan = ligeros.some((p) => !imagenes.has(p.id));
+        productosData = faltan
+          ? await getProductosByBodega(idbodega)
+          : ligeros.map((p) => ({ ...p, imagen: imagenes.get(p.id) }));
+      } else {
+        productosData = await getProductosByBodega(idbodega);
+      }
+      guardarEnCache(idbodega, productosData);
+      if (reqId !== productosReqRef.current) return;
       setProductos(productosData);
       setShowAllProducts(false);
     } catch (error) {
+      if (reqId !== productosReqRef.current) return;
       console.error("Error cargando productos por bodega:", error);
       toast({
         title: "Error",
@@ -1301,14 +1333,16 @@ export function BodegaView({ searchProductId, searchProductName, searchBodegaId 
         variant: "destructive",
       });
     } finally {
-      setLoadingAll(false);
+      if (reqId === productosReqRef.current) setLoadingAll(false);
     }
   }, [toast]);
 
   const loadAllProductos = useCallback(async () => {
+    const reqId = ++productosReqRef.current;
     setLoadingAll(true);
     try {
       const allProducts = await getAllProductosBodega();
+      if (reqId !== productosReqRef.current) return;
       setProductos(allProducts);
       setShowAllProducts(true);
     } catch (error) {
@@ -1319,7 +1353,7 @@ export function BodegaView({ searchProductId, searchProductName, searchBodegaId 
         variant: "destructive",
       });
     } finally {
-      setLoadingAll(false);
+      if (reqId === productosReqRef.current) setLoadingAll(false);
     }
   }, [toast]);
 
@@ -1344,9 +1378,12 @@ export function BodegaView({ searchProductId, searchProductName, searchBodegaId 
   }, []);
 
   const performSearch = useCallback(async (query: string) => {
+    const reqId = ++productosReqRef.current;
+    setLoadingAll(false);
     setSearching(true);
     try {
       const results = await buscarProductosBodega(query, selectedBodega || undefined);
+      if (reqId !== productosReqRef.current) return;
       setProductos(results);
     } catch (error) {
       console.error("Error buscando productos:", error);
@@ -1429,7 +1466,7 @@ export function BodegaView({ searchProductId, searchProductName, searchBodegaId 
     const bodegaSeleccionada = bodegas.find(b => b.idbodega === idbodega);
     
     if (bodegaSeleccionada && bodegaSeleccionada.estado === 0) {
-      loadProductosByBodega(idbodega);
+      loadProductosByBodega(idbodega, { rapido: true });
     } else {
       if (bodegaSeleccionada && bodegaSeleccionada.estado !== 0) {
         toast({
@@ -1735,6 +1772,7 @@ export function BodegaView({ searchProductId, searchProductName, searchBodegaId 
               idbodega: item.idbodega
             })));
           }
+          guardarEnCache(id, productosData);
           ubicacionesBodegaRef.current = id;
           setSelectedBodega(id);
           setProductos(productosData);
@@ -1866,7 +1904,7 @@ export function BodegaView({ searchProductId, searchProductName, searchBodegaId 
       } else if (term.length === 0 && selectedBodega && !isInitialLoad.current) {
         const bodegaActiva = bodegas.find(b => b.idbodega === selectedBodega && b.estado === 0);
         if (bodegaActiva) {
-          loadProductosByBodega(selectedBodega);
+          loadProductosByBodega(selectedBodega, { rapido: true });
         } else {
           loadAllProductos();
         }
@@ -2158,7 +2196,49 @@ export function BodegaView({ searchProductId, searchProductName, searchBodegaId 
             )}
           </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="relative">
+          {/* Barra de progreso al refrescar con datos visibles */}
+          {loadingAll && productos.length > 0 && (
+            <div className="absolute left-0 right-0 top-0 h-0.5 overflow-hidden bg-primary/10">
+              <div className="h-full w-1/3 bg-primary animate-[loading-bar_1.1s_ease-in-out_infinite]" />
+            </div>
+          )}
+
+          {/* Esqueleto mientras carga sin datos */}
+          {loadingAll && productos.length === 0 && (
+            <div aria-busy="true" aria-label="Cargando productos">
+              <div className="block lg:hidden space-y-3">
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <Card key={i} className="p-3">
+                    <div className="flex items-start gap-3">
+                      <Skeleton className="w-16 h-16 flex-shrink-0" />
+                      <div className="flex-1 space-y-2">
+                        <Skeleton className="h-4 w-3/4" />
+                        <Skeleton className="h-3 w-1/2" />
+                        <Skeleton className="h-3 w-1/3" />
+                      </div>
+                    </div>
+                  </Card>
+                ))}
+              </div>
+              <div className="hidden lg:block space-y-2">
+                {Array.from({ length: 8 }).map((_, i) => (
+                  <div key={i} className="flex items-center gap-4 py-2 border-b last:border-b-0">
+                    <Skeleton className="w-10 h-10 flex-shrink-0" />
+                    <Skeleton className="h-4 flex-[2]" />
+                    <Skeleton className="h-4 flex-1" />
+                    <Skeleton className="h-4 flex-1" />
+                    <Skeleton className="h-4 w-12" />
+                    <Skeleton className="h-4 w-12" />
+                    <Skeleton className="h-4 w-16" />
+                    <Skeleton className="h-8 w-24" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className={`transition-opacity duration-200 ${loadingAll && productos.length > 0 ? "opacity-60" : "opacity-100"}`}>
           {/* Vista móvil - Cards */}
           <div className="block lg:hidden space-y-3 w-full">
             {filteredProducts.map((product) => {
@@ -2478,6 +2558,8 @@ export function BodegaView({ searchProductId, searchProductName, searchBodegaId 
             </div>
           </div>
 
+          </div>
+
           {filteredProducts.length === 0 && !loadingAll && (
             <div className="text-center text-muted-foreground py-8">
               {searchTerm.trim().length >= 2
@@ -2488,12 +2570,6 @@ export function BodegaView({ searchProductId, searchProductName, searchBodegaId 
             </div>
           )}
 
-          {loadingAll && (
-            <div className="text-center py-8">
-              <Loader2 className="h-8 w-8 animate-spin mx-auto text-primary" />
-              <p className="text-muted-foreground mt-2">Cargando productos...</p>
-            </div>
-          )}
         </CardContent>
       </Card>
 
